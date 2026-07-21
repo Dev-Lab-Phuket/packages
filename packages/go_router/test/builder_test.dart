@@ -195,6 +195,42 @@ void main() {
       expect(find.byKey(shellNavigatorKey), findsOneWidget);
     });
 
+    testWidgets('navigator identity does not depend on key hash codes', (
+      WidgetTester tester,
+    ) async {
+      const rootNavigatorKey = _CollidingNavigatorKey(1);
+      const shellNavigatorKey = _CollidingNavigatorKey(2);
+      final router = GoRouter(
+        initialLocation: '/details',
+        navigatorKey: rootNavigatorKey,
+        routes: <RouteBase>[
+          ShellRoute(
+            navigatorKey: shellNavigatorKey,
+            builder: (BuildContext context, GoRouterState state, Widget child) {
+              return _HomeScreen(child: child);
+            },
+            routes: <RouteBase>[
+              GoRoute(
+                path: '/details',
+                builder: (BuildContext context, GoRouterState state) {
+                  return _DetailsScreen();
+                },
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      expect(rootNavigatorKey, isNot(same(shellNavigatorKey)));
+      expect(rootNavigatorKey.hashCode, shellNavigatorKey.hashCode);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(rootNavigatorKey), findsOneWidget);
+      expect(find.byKey(shellNavigatorKey), findsOneWidget);
+    });
+
     testWidgets('Builds a Navigator for ShellRoute with parentNavigatorKey', (
       WidgetTester tester,
     ) async {
@@ -411,6 +447,18 @@ void main() {
       expect(navigator.requestFocus, isFalse);
     });
   });
+}
+
+class _CollidingNavigatorKey extends GlobalKey<NavigatorState> {
+  const _CollidingNavigatorKey(this.id) : super.constructor();
+
+  final int id;
+
+  @override
+  bool operator ==(Object other) => identical(this, other);
+
+  @override
+  int get hashCode => 0;
 }
 
 class _HomeScreen extends StatelessWidget {
