@@ -164,6 +164,9 @@ class _CustomNavigatorState extends State<_CustomNavigator> {
   HeroController? _controller;
   late Map<Page<Object?>, RouteMatchBase> _pageToRouteMatchBase;
   final GoRouterStateRegistry _registry = GoRouterStateRegistry();
+  final Expando<ShellRouteBase> _shellRoutePages = Expando<ShellRouteBase>();
+  late final TransitionDelegate<dynamic> _transitionDelegate =
+      _RegularShellExitTransitionDelegate(_shellRoutePages);
   List<Page<Object?>>? _pages;
 
   @override
@@ -321,20 +324,23 @@ class _CustomNavigatorState extends State<_CustomNavigator> {
       state,
       shellRouteContext,
     );
+    final Page<Object?> result;
     if (page != null && page is! NoOpPage) {
-      return page;
+      result = page;
+    } else {
+      // Return the result of the route's builder() or pageBuilder()
+      result = _buildPlatformAdapterPage(
+        context,
+        state,
+        Builder(
+          builder: (BuildContext context) {
+            return match.route.buildWidget(context, state, shellRouteContext)!;
+          },
+        ),
+      );
     }
-
-    // Return the result of the route's builder() or pageBuilder()
-    return _buildPlatformAdapterPage(
-      context,
-      state,
-      Builder(
-        builder: (BuildContext context) {
-          return match.route.buildWidget(context, state, shellRouteContext)!;
-        },
-      ),
-    );
+    _shellRoutePages[result] = match.route;
+    return result;
   }
 
   _PageBuilderForAppType? _pageBuilderForAppType;
@@ -461,10 +467,48 @@ class _CustomNavigatorState extends State<_CustomNavigator> {
           requestFocus: widget.requestFocus,
           restorationScopeId: widget.navigatorRestorationId,
           pages: _pages!,
+          transitionDelegate: _transitionDelegate,
           observers: widget.observers,
           onPopPage: _handlePopPage,
         ),
       ),
+    );
+  }
+}
+
+class _RegularShellExitTransitionDelegate
+    extends DefaultTransitionDelegate<dynamic> {
+  _RegularShellExitTransitionDelegate(this.shellRoutePages);
+
+  final Expando<ShellRouteBase> shellRoutePages;
+
+  @override
+  Iterable<RouteTransitionRecord> resolve({
+    required List<RouteTransitionRecord> newPageRouteHistory,
+    required Map<RouteTransitionRecord?, RouteTransitionRecord>
+    locationToExitingPageRoute,
+    required Map<RouteTransitionRecord?, List<RouteTransitionRecord>>
+    pageRouteToPagelessRoutes,
+  }) {
+    for (final RouteTransitionRecord exitingRoute
+        in locationToExitingPageRoute.values) {
+      if (exitingRoute.isWaitingForExitingDecision &&
+          shellRoutePages[exitingRoute.route.settings as Page<Object?>]
+              is ShellRoute) {
+        exitingRoute.markForComplete(exitingRoute.route.currentResult);
+        for (final RouteTransitionRecord pagelessRoute
+            in pageRouteToPagelessRoutes[exitingRoute] ??
+                const <RouteTransitionRecord>[]) {
+          if (pagelessRoute.isWaitingForExitingDecision) {
+            pagelessRoute.markForComplete(pagelessRoute.route.currentResult);
+          }
+        }
+      }
+    }
+    return super.resolve(
+      newPageRouteHistory: newPageRouteHistory,
+      locationToExitingPageRoute: locationToExitingPageRoute,
+      pageRouteToPagelessRoutes: pageRouteToPagelessRoutes,
     );
   }
 }

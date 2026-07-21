@@ -231,6 +231,97 @@ void main() {
       expect(find.byKey(shellNavigatorKey), findsOneWidget);
     });
 
+    testWidgets('rapidly re-enters the same regular ShellRoute', (
+      WidgetTester tester,
+    ) async {
+      final shellNavigatorKey = GlobalKey<NavigatorState>();
+      final router = GoRouter(
+        initialLocation: '/shell',
+        routes: <RouteBase>[
+          ShellRoute(
+            navigatorKey: shellNavigatorKey,
+            builder:
+                (BuildContext context, GoRouterState state, Widget child) =>
+                    _HomeScreen(child: child),
+            routes: <RouteBase>[
+              GoRoute(
+                path: '/shell',
+                builder: (BuildContext context, GoRouterState state) =>
+                    _DetailsScreen(),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/root',
+            pageBuilder: (BuildContext context, GoRouterState state) =>
+                NoTransitionPage<void>(child: _DetailsScreen()),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      router.go('/root');
+      await tester.pump();
+      expect(find.byType(_HomeScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+      router.go('/shell');
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      expect(find.byType(_HomeScreen), findsOneWidget);
+      expect(find.byKey(shellNavigatorKey), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(_HomeScreen),
+          matching: find.byType(Navigator),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('preserves regular ShellRoute navigator state', (
+      WidgetTester tester,
+    ) async {
+      final shellNavigatorKey = GlobalKey<NavigatorState>();
+      final router = GoRouter(
+        initialLocation: '/one',
+        routes: <RouteBase>[
+          ShellRoute(
+            navigatorKey: shellNavigatorKey,
+            builder:
+                (BuildContext context, GoRouterState state, Widget child) =>
+                    _HomeScreen(child: child),
+            routes: <RouteBase>[
+              GoRoute(
+                path: '/one',
+                builder: (BuildContext context, GoRouterState state) =>
+                    _DetailsScreen(),
+              ),
+              GoRoute(
+                path: '/two',
+                builder: (BuildContext context, GoRouterState state) =>
+                    _DetailsScreen(),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      final NavigatorState shellNavigator = shellNavigatorKey.currentState!;
+
+      router.refresh();
+      await tester.pump();
+      expect(shellNavigatorKey.currentState, same(shellNavigator));
+
+      router.go('/two');
+      await tester.pumpAndSettle();
+      expect(shellNavigatorKey.currentState, same(shellNavigator));
+    });
+
     testWidgets('Builds a Navigator for ShellRoute with parentNavigatorKey', (
       WidgetTester tester,
     ) async {
